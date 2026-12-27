@@ -27,6 +27,12 @@ describe('findPublicSecrets', () => {
     'VITE_ADMIN_PASSWORD',
     'NEXT_PUBLIC_DYNAMIC_EXPERTS_API_TOKEN',
     'PUBLIC_BLOG_API_KEY',
+    'VITE_api_token',
+    'VITE_RELAY_AUTH',
+    'VITE_AUTHORIZATION',
+    'VITE_DB_PWD',
+    'VITE_DBPWD',
+    'VITE_PROXY_PASS',
   ]) {
     it(`refuses ${name} by its name`, () => {
       assert.match(findPublicSecrets({ [name]: DUMMY_PLAIN }).join(), new RegExp(name));
@@ -40,6 +46,30 @@ describe('findPublicSecrets', () => {
   it('refuses a copy of a server secret under a harmless name', () => {
     const problems = findPublicSecrets({ VITE_RELAY_ID: DUMMY_PLAIN, MIL_RELAY_TOKEN: DUMMY_PLAIN });
     assert.match(problems.join(), /VITE_RELAY_ID.*MIL_RELAY_TOKEN/);
+  });
+
+  for (const [what, value] of [
+    ['a token inside an address', `https://relay.example.com/feed?id=${DUMMY_HEX}`],
+    ['a token in the path of an address', `https://relay.example.com/${DUMMY_HEX}/feed`],
+    ['a short token in a named parameter', `https://relay.example.com/?a=1&api_key=${DUMMY_PLAIN}`],
+    ['an address with a password', 'https://someone:dummy@relay.example.com/feed'],
+    ['a Bearer header', `Bearer ${DUMMY_HEX}`],
+    ['one token in a list', `first,${DUMMY_HEX}`],
+  ]) {
+    it(`refuses ${what} under a harmless name`, () => {
+      const problems = findPublicSecrets({ VITE_RELAY_URL: value });
+      assert.equal(problems.length, 1);
+      assert.match(problems[0], /VITE_RELAY_URL/);
+      assert.ok(!problems[0].includes(DUMMY_HEX) && !problems[0].includes(DUMMY_PLAIN));
+    });
+  }
+
+  it('refuses a server secret inside an address', () => {
+    const problems = findPublicSecrets({
+      VITE_RELAY_URL: `https://relay.example.com/${DUMMY_PLAIN}`,
+      relay_token: DUMMY_PLAIN,
+    });
+    assert.match(problems.join(), /VITE_RELAY_URL.*relay_token/);
   });
 
   it('refuses a private key in a public-key setting', () => {
@@ -59,6 +89,35 @@ describe('findPublicSecrets', () => {
         VAPID_PUBLIC_KEY: DUMMY_PUBLIC_KEY,
         VITE_VERCEL_GIT_COMMIT_SHA: 'a'.repeat(40),
         VITE_EMPTY_TOKEN: '',
+      }),
+      [],
+    );
+  });
+
+  it('allows the settings that the host adds to every build', () => {
+    assert.deepEqual(
+      findPublicSecrets({
+        VITE_VERCEL_ENV: 'production',
+        VITE_VERCEL_URL: 'project-abc123-team.example.app',
+        VITE_VERCEL_DEPLOYMENT_ID: 'dpl_AbCdEfGhIjKlMnOpQrStUvWxYz12',
+        VITE_VERCEL_PROJECT_ID: 'prj_AbCdEfGhIjKlMnOpQrStUvWxYz12',
+        VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: 'someone',
+        VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: 'Some One',
+        VITE_VERCEL_GIT_COMMIT_MESSAGE: `chore: pin image to sha256:${DUMMY_HEX}`,
+        VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG:
+          '{"analytics":{"scriptSrc":"/0123456789abcdef/script.js","viewEndpoint":"/0123456789abcdef/view"}}',
+        PWD: '/work/project',
+        VITE_PROJECT_PATH: '/work/project',
+      }),
+      [],
+    );
+  });
+
+  it('allows ordinary addresses', () => {
+    assert.deepEqual(
+      findPublicSecrets({
+        VITE_SENTRY_DSN: `https://${'0a'.repeat(16)}@o1.ingest.example.com/12`,
+        VITE_PMTILES_URL: 'https://tiles.example.com/world.pmtiles?v=20261227&author=someone-with-a-long-name',
       }),
       [],
     );
@@ -97,11 +156,19 @@ describe('findSecretsInOutput', () => {
   });
 
   it('ignores short values and plain addresses', () => {
-    const env = { RELAY_KEY_HEADER: 'x-relay-key', TOKEN_ENDPOINT: 'https://auth.example.com/token' };
-    assert.deepEqual(
-      findSecretsInOutput({ 'a.js': 'x-relay-key https://auth.example.com/token' }, env),
-      [],
-    );
+    const env = { RELAY_KEY: 'short', TOKEN_ENDPOINT: 'https://auth.example.com/token' };
+    assert.deepEqual(findSecretsInOutput({ 'a.js': 'short https://auth.example.com/token' }, env), []);
+  });
+});
+
+describe('findSecretsInOutput leaves harmless names alone', () => {
+  it('ignores header names, commit authors and the current folder', () => {
+    const env = {
+      RELAY_AUTH_HEADER: 'x-worldmonitor-relay-key',
+      VERCEL_GIT_COMMIT_AUTHOR_NAME: 'Someone With A Long Name',
+      PWD: '/work/some/long/project/folder',
+    };
+    assert.deepEqual(findSecretsInOutput({ 'a.js': Object.values(env).join(' ') }, env), []);
   });
 });
 
@@ -146,9 +213,6 @@ describe('vite.config.ts runs the checks', () => {
 });
 
 describe('browser code asks for no secret', () => {
-  // Vite's own names, and the names each provider documents as public.
-  const allowed = new Set(['VITE_CLERK_PUBLISHABLE_KEY', 'VITE_VAPID_PUBLIC_KEY']);
-
   function* sources(dir) {
     for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
       const path = join(dir, entry.name);
@@ -161,8 +225,8 @@ describe('browser code asks for no secret', () => {
     const hits = [];
     for (const dir of ['src', 'lib', 'panels', 'variants']) {
       for (const file of sources(dir)) {
-        for (const [name] of readFileSync(join(root, file), 'utf8').matchAll(/\b(?:VITE|NEXT_PUBLIC)_[A-Z0-9_]+/g)) {
-          if (/TOKEN|SECRET|KEY/.test(name) && !allowed.has(name)) hits.push(`${file}: ${name}`);
+        for (const [name] of readFileSync(join(root, file), 'utf8').matchAll(/\b(?:VITE|NEXT_PUBLIC)_\w+/g)) {
+          if (findPublicSecrets({ [name]: 'x' }).length > 0) hits.push(`${file}: ${name}`);
         }
       }
     }
