@@ -6,6 +6,7 @@ import { brotliCompress } from 'zlib';
 import { promisify } from 'util';
 import pkg from './package.json';
 import { VARIANT_META, type VariantMeta } from './src/config/variant-meta';
+import { failOnProblems, findPublicSecrets, findSecretsInOutput } from './shared/public-env-guard.js';
 
 // Env-dependent constants moved inside defineConfig function
 
@@ -722,12 +723,32 @@ function gpsjamDevPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+// Second half of the check in shared/public-env-guard.js: reads what was really
+// built, so a secret that arrives by another path (a define, an inlined file)
+// also stops the build.
+function noSecretsInOutputPlugin(): Plugin {
+  return {
+    name: 'no-secrets-in-output',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const files: Record<string, string> = {};
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type === 'chunk') files[fileName] = item.code;
+        else if (typeof item.source === 'string') files[fileName] = item.source;
+      }
+      failOnProblems(findSecretsInOutput(files, process.env));
+    },
+  };
+}
+
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Inject environment variables from .env files into process.env.
   // This ensures that API keys and other secrets in .env.local are
   // available to the dev server plugins and server-side handlers.
   Object.assign(process.env, env);
+  if (command === 'build') failOnProblems(findPublicSecrets(process.env));
 
   const isE2E = process.env.VITE_E2E === '1';
   const isDesktopBuild = process.env.VITE_DESKTOP_RUNTIME === '1';
@@ -766,6 +787,7 @@ export default defineConfig(({ mode }) => {
       youtubeLivePlugin(),
       gpsjamDevPlugin(),
       sebufApiPlugin(),
+      noSecretsInOutputPlugin(),
       brotliPrecompressPlugin(),
       VitePWA({
         registerType: 'autoUpdate',

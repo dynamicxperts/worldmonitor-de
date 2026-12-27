@@ -216,6 +216,13 @@
       "removal_issue": null
     },
     {
+      "path": "api/dynamic-experts.ts",
+      "category": "upstream-proxy",
+      "reason": "Read-only pass-through for the five Dynamic Experts panels. Adds the outbound API token on the server so that no token reaches the browser. Fixed list of paths and parameters; requires an operator key; off until DYNAMIC_EXPERTS_API_TOKEN is set.",
+      "owner": "@SudoSteve",
+      "removal_issue": null
+    },
+    {
       "path": "api/debug-ais.ts",
       "category": "ops-admin",
       "reason": "Diagnostic endpoint for the AIS / vessel-snapshot relay. Reports relay host, top-level JSON keys, status block (connected/vessels/messages), and per-array counts so we can distinguish 'relay unreachable' from 'relay returns learning-mode payload' from 'relay returns valid snapshot but the handler filters it out'. Operator-only; no product surface.",

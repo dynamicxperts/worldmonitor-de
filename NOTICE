@@ -7,8 +7,12 @@ Modifications:
     globe.dynamicexperts.com,globe.sudoself.com} to a custom panel set.
   - Added panels/dynamic-experts/ panels: jet-attribution, mission-control,
     ultracrusty, war-room, magic-rock-highlights.
-  - Added lib/dynamic-experts-client.ts — typed fetch wrapper around the
-    authenticated outbound API at https://wm-out.api.sudoself.com.
+  - Added lib/dynamic-experts-client.ts — typed fetch wrapper that calls
+    api/dynamic-experts.ts, a server route in front of the authenticated
+    outbound API at https://wm-out.api.sudoself.com.
+  - Added a link to the source of this copy in the page header and footer.
+  - Added shared/public-env-guard.js — stops a build that would publish a
+    secret in browser code.
 
 All modifications licensed AGPL-3.0 to match upstream.
 Source: https://github.com/dynamicxperts/worldmonitor-de
