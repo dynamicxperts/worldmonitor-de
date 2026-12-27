@@ -1,29 +1,18 @@
 /**
- * Dynamic Experts outbound API client.
+ * Dynamic Experts data client for the browser.
  *
  * Part of the AGPL-3.0-licensed worldmonitor-de public fork.
- * No secrets. No proprietary logic. The token below is a PUBLIC,
- * read-only, rate-limited Bearer scoped by a server-side Lambda
- * authorizer + WAF behind the API Gateway — leaking it is harmless.
  *
- * Base URL is overridable via VITE_DYNAMIC_EXPERTS_API_BASE
- * (defaults to https://wm-out.api.sudoself.com).
+ * This file holds no token and must never read one. Every call goes to our own
+ * server route, api/dynamic-experts.ts, which adds the outbound API token and
+ * checks who is asking. A setting that starts with VITE_ is copied into the
+ * page for every visitor, so a token must never have such a name. The build
+ * stops if one does (shared/public-env-guard.js).
  *
- * All response types mirror the public, white-labeled JSON shape
- * returned by the outbound API.
- *
- * Upstream WorldMonitor is a Vite project (not Next.js) — Vite only
- * exposes import.meta.env.VITE_* to client code. process.env.* would
- * compile to undefined and silently 401 every API call.
+ * All response types mirror the JSON shape returned by the outbound API.
  */
 
-const VITE_ENV = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
-
-const API_BASE =
-  VITE_ENV.VITE_DYNAMIC_EXPERTS_API_BASE ??
-  "https://wm-out.api.sudoself.com";
-
-const API_TOKEN = VITE_ENV.VITE_DYNAMIC_EXPERTS_API_TOKEN ?? "";
+const ROUTE = "/api/dynamic-experts";
 
 const DEFAULT_TIMEOUT_MS = 5000;
 
@@ -131,53 +120,42 @@ class DynamicExpertsApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly path: string,
+    public readonly resource: string,
   ) {
     super(message);
     this.name = "DynamicExpertsApiError";
   }
 }
 
-async function getJson<T>(path: string, query?: Record<string, string>): Promise<T> {
-  const qs = query
-    ? "?" +
-      new URLSearchParams(query as Record<string, string>).toString()
-    : "";
-  const url = `${API_BASE}${path}${qs}`;
+async function getJson<T>(resource: string, query?: Record<string, string>): Promise<T> {
+  const url = `${ROUTE}?${new URLSearchParams({ resource, ...query }).toString()}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
 
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (API_TOKEN) {
-    headers["Authorization"] = `Bearer ${API_TOKEN}`;
-  }
-
   try {
     const resp = await fetch(url, {
       method: "GET",
-      headers,
+      headers: { Accept: "application/json" },
       signal: controller.signal,
     });
     if (!resp.ok) {
       throw new DynamicExpertsApiError(
         `Request failed: ${resp.status}`,
         resp.status,
-        path,
+        resource,
       );
     }
     return (await resp.json()) as T;
   } catch (err) {
     if (err instanceof DynamicExpertsApiError) throw err;
     if ((err as Error).name === "AbortError") {
-      throw new DynamicExpertsApiError("Request timeout", 504, path);
+      throw new DynamicExpertsApiError("Request timeout", 504, resource);
     }
     throw new DynamicExpertsApiError(
       `Request error: ${(err as Error).message}`,
       0,
-      path,
+      resource,
     );
   } finally {
     clearTimeout(timer);
@@ -189,9 +167,7 @@ async function getJson<T>(path: string, query?: Record<string, string>): Promise
 export const dynamicExpertsClient = {
   async getJetOwner(icao24: string): Promise<JetOwnerResponse | null> {
     try {
-      return await getJson<JetOwnerResponse>(
-        `/v1/jet/owner-by-icao24/${encodeURIComponent(icao24)}`,
-      );
+      return await getJson<JetOwnerResponse>("jet-owner", { icao24 });
     } catch (err) {
       if (err instanceof DynamicExpertsApiError && err.status === 404) {
         return null;
@@ -201,43 +177,43 @@ export const dynamicExpertsClient = {
   },
 
   getMissionControlHealth(): Promise<MissionControlHealthResponse> {
-    return getJson<MissionControlHealthResponse>("/v1/mc/health");
+    return getJson<MissionControlHealthResponse>("mc-health");
   },
 
   getMissionControlIntel(
     severity: "critical" | "high" | "medium" | "low" = "high",
     limit = 25,
   ): Promise<IntelListResponse> {
-    return getJson<IntelListResponse>("/v1/mc/intel", {
+    return getJson<IntelListResponse>("mc-intel", {
       severity,
       limit: String(limit),
     });
   },
 
   getUltracrustyTopStories(limit = 20): Promise<UltracrustyStoriesResponse> {
-    return getJson<UltracrustyStoriesResponse>("/v1/uc/top-stories", {
+    return getJson<UltracrustyStoriesResponse>("uc-top-stories", {
       limit: String(limit),
     });
   },
 
   getUltracrustyCompetitors(limit = 20): Promise<UltracrustyCompetitorsResponse> {
-    return getJson<UltracrustyCompetitorsResponse>("/v1/uc/competitors", {
+    return getJson<UltracrustyCompetitorsResponse>("uc-competitors", {
       limit: String(limit),
     });
   },
 
   getWarRoomTargets(): Promise<WarRoomTargetsResponse> {
-    return getJson<WarRoomTargetsResponse>("/v1/wr/targets");
+    return getJson<WarRoomTargetsResponse>("wr-targets");
   },
 
   getWarRoomSuspects(screened = true): Promise<WarRoomTargetsResponse> {
-    return getJson<WarRoomTargetsResponse>("/v1/wr/suspects", {
+    return getJson<WarRoomTargetsResponse>("wr-suspects", {
       screened: String(screened),
     });
   },
 
   getMagicRockHighlights(): Promise<MagicRockHighlightsResponse> {
-    return getJson<MagicRockHighlightsResponse>("/v1/mr/highlights");
+    return getJson<MagicRockHighlightsResponse>("mr-highlights");
   },
 };
 

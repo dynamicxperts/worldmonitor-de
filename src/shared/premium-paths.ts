@@ -33,4 +33,7 @@ export const PREMIUM_RPC_PATHS = new Set<string>([
   '/api/scenario/v1/get-scenario-status',
   '/api/v2/shipping/route-intelligence',
   '/api/v2/shipping/webhooks',
+  // Stand-alone route, not served by the gateway. Listed so the web client sends
+  // the operator key. api/dynamic-experts.ts does its own check.
+  '/api/dynamic-experts',
 ]);

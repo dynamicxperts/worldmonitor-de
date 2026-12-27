@@ -15,13 +15,10 @@
     "`headers`, `redirects`, `rewrites`, `crons`, `ignoreCommand`",
     "blocks intact.",
     "",
-    "CRITICAL: lib/dynamic-experts-client.ts uses",
-    "`process.env.NEXT_PUBLIC_DYNAMIC_EXPERTS_*` but the fork is a Vite",
-    "project. Vite does NOT expose process.env to client code. Either:",
-    "  (a) Patch the client file to use import.meta.env.VITE_* (preferred), or",
-    "  (b) Add a vite.config.ts `define` shim.",
-    "Either way, set the VITE_* env vars below in the Vercel project.",
-    "Setting BOTH NEXT_PUBLIC_* and VITE_* is a safe belt-and-suspenders.",
+    "NO TOKEN IN A PUBLIC SETTING. Vite copies every VITE_* setting into",
+    "the page for every visitor. API tokens go in server settings only:",
+    "AIS_RELAY_TOKEN, MIL_RELAY_TOKEN, DYNAMIC_EXPERTS_API_TOKEN. The",
+    "build stops if a public setting looks like a secret.",
     "",
     "Underscore-prefixed keys (_dynamic_experts_*) are ignored by Vercel."
   ],
@@ -38,27 +35,24 @@
     }
   },
 
-  "_env_vars_for_vercel_project": {
-    "VITE_DYNAMIC_EXPERTS_API_BASE": "https://wm-out.api.sudoself.com",
-    "VITE_DYNAMIC_EXPERTS_API_TOKEN": "<set via `vercel env add` — DO NOT commit>",
-    "VITE_VARIANT": "full",
-    "_also_if_you_chose_fix2_define_shim": {
-      "NEXT_PUBLIC_DYNAMIC_EXPERTS_API_BASE": "https://wm-out.api.sudoself.com",
-      "NEXT_PUBLIC_DYNAMIC_EXPERTS_API_TOKEN": "<same token value>"
-    }
+  "_public_settings_for_vercel_project": {
+    "VITE_VARIANT": "full"
+  },
+
+  "_server_settings_for_vercel_project": {
+    "AIS_RELAY_URL": "https://wm-out.api.sudoself.com/v1",
+    "AIS_RELAY_TOKEN": "<set via `vercel env add`, never commit>",
+    "MIL_RELAY_URL": "https://wm-out.api.sudoself.com/v1/mil",
+    "MIL_RELAY_TOKEN": "<same token>"
   },
 
   "_env_setup_commands": [
-    "# Run these in the fork repo to register the env vars:",
-    "vercel env add VITE_DYNAMIC_EXPERTS_API_TOKEN production",
-    "vercel env add VITE_DYNAMIC_EXPERTS_API_TOKEN preview",
-    "vercel env add VITE_DYNAMIC_EXPERTS_API_BASE  production",
-    "vercel env add VITE_DYNAMIC_EXPERTS_API_BASE  preview",
-    "# If you took the Fix-2 (vite define shim) path, also set:",
-    "vercel env add NEXT_PUBLIC_DYNAMIC_EXPERTS_API_TOKEN production",
-    "vercel env add NEXT_PUBLIC_DYNAMIC_EXPERTS_API_TOKEN preview",
-    "vercel env add NEXT_PUBLIC_DYNAMIC_EXPERTS_API_BASE  production",
-    "vercel env add NEXT_PUBLIC_DYNAMIC_EXPERTS_API_BASE  preview"
+    "# Run these in the fork repo. The commands ask for each value:",
+    "vercel env add VITE_VARIANT    production",
+    "vercel env add AIS_RELAY_URL   production",
+    "vercel env add AIS_RELAY_TOKEN production",
+    "vercel env add MIL_RELAY_URL   production",
+    "vercel env add MIL_RELAY_TOKEN production"
   ],
 
   "_domain_setup_commands": [
